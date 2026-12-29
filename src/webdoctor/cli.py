@@ -154,3 +154,11 @@ def redact(
     except (HarError, OSError) as exc:
         _stop(str(exc))
     out.print(f"Wrote {escape(str(output))}. Look through it once before you share it.")
+
+
+@app.command()
+def mcp() -> None:
+    """Start the MCP server, for AI apps such as Claude."""
+    from webdoctor.mcp_server import main as serve
+
+    serve()

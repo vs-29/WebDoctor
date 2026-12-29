@@ -5,17 +5,18 @@ build-backend = "hatchling.build"
 [project]
 name = "webdoctor"
 version = "0.1.0"
-description = "Diagnose failing websites and APIs from the terminal."
+description = "Diagnose failing websites and APIs from the terminal, or let an AI assistant do it through MCP."
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "Vaishnavi Pawar" }]
-keywords = ["diagnostics", "dns", "tls", "har", "cors"]
+keywords = ["diagnostics", "dns", "tls", "har", "cors", "mcp"]
 dependencies = [
     "cryptography>=45",
     "dnspython>=2.7",
     "httpx>=0.28,<1",
+    "mcp>=2.4,<3",
     "rich>=14",
     "typer>=0.20",
 ]

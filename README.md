@@ -13,6 +13,7 @@ Find out why a website or API is failing.
 | `webdoctor check <site>` | Runs every check above |
 | `webdoctor har <file>` | Finds failed and CORS-blocked calls in a HAR file |
 | `webdoctor redact <file> -o <new file>` | Writes a copy of a HAR file without its secrets |
+| `webdoctor mcp` | Starts the MCP server for AI apps |
 
 Add `--json` to a check for scripts.
 
