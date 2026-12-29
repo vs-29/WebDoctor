@@ -16,6 +16,7 @@ Find out why a website or API is failing.
 | `webdoctor mcp` | Starts the MCP server for AI apps |
 | `webdoctor check <site> --explain` | Asks Claude or a local Ollama model for the cause and fix |
 | `webdoctor diagnose <site>` | Lets an AI agent choose the checks |
+| `webdoctor init <folder>` | Creates a Playwright test project |
 
 Add `--json` to a check for scripts.
 

@@ -7,7 +7,9 @@ from __future__ import annotations
 
 import asyncio
 import json
+import shutil
 from enum import StrEnum
+from importlib.resources import as_file, files
 from pathlib import Path
 from typing import Annotated, NoReturn
 
@@ -237,3 +239,16 @@ def mcp() -> None:
     from webdoctor.mcp_server import main as serve
 
     serve()
+
+
+@app.command()
+def init(
+    folder: Annotated[Path, typer.Argument(help="A new folder for the tests.")] = Path("e2e"),
+) -> None:
+    """Create a Playwright test project with Docker and a GitHub Actions workflow."""
+    if folder.exists() and (not folder.is_dir() or any(folder.iterdir())):
+        _stop(f"{folder} already exists and is not empty.")
+    with as_file(files("webdoctor") / "starter_kit") as kit:
+        shutil.copytree(kit, folder, dirs_exist_ok=True,
+                        ignore=shutil.ignore_patterns("__pycache__", "test-results"))
+    out.print(f"Created {escape(str(folder))}. Next: read {escape(str(folder / 'README.md'))}.")

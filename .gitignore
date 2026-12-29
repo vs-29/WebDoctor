@@ -10,3 +10,4 @@ build/
 # HAR files can hold cookies and login tokens. Only made-up samples belong in git.
 *.har
 !examples/*.har
+test-results/

@@ -1,0 +1,52 @@
+# Copy this file to .github/workflows/e2e.yml at the top of your repository.
+name: e2e
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  E2E_FOLDER: e2e # where `webdoctor init` put the tests
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - name: Install
+        working-directory: ${{ env.E2E_FOLDER }}
+        run: |
+          pip install -r requirements.txt
+          playwright install --with-deps chromium
+      - name: Test
+        working-directory: ${{ env.E2E_FOLDER }}
+        run: pytest
+      - name: Explain failures
+        if: failure()
+        working-directory: ${{ env.E2E_FOLDER }}
+        run: |
+          pip install "webdoctor @ git+https://github.com/vs-29/WebDoctor"
+          mkdir -p share
+          for file in test-results/har/*.har; do
+            [ -e "$file" ] || continue
+            echo "== $file"
+            webdoctor har "$file" || true
+            webdoctor redact "$file" -o "share/$(basename "$file")"
+          done
+          find test-results -name '*.png' -exec cp --backup=numbered {} share/ \;
+      # Only redacted HAR files are uploaded. Screenshots show whatever was on the page.
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: e2e-results
+          path: ${{ env.E2E_FOLDER }}/share
+          if-no-files-found: ignore

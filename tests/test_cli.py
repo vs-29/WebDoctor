@@ -30,3 +30,11 @@ def test_redact_command(tmp_path):
     assert run(app, ["redact", str(EXAMPLE), "-o", str(clean)]).exit_code == 0
     assert "FAKE" not in clean.read_text()
     assert run(app, ["redact", str(clean), "-o", str(clean)]).exit_code == 2
+
+
+def test_init(tmp_path):
+    folder = tmp_path / "e2e"
+    assert run(app, ["init", str(folder)]).exit_code == 0
+    names = {p.name for p in folder.iterdir()}
+    assert {"Dockerfile", "pytest.ini", "requirements.txt", "tests", "README.md"} <= names
+    assert run(app, ["init", str(folder)]).exit_code == 2
