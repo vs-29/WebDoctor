@@ -13,6 +13,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from webdoctor.models import CheckResult
+from webdoctor.redact import redact_har
 
 SLOW_MS = 1000
 MAX_LISTED = 50
@@ -209,9 +210,12 @@ def _network_reason(call: _Call) -> str:
     return "The browser got no response."
 
 
-def analyze_har(path: str | Path) -> CheckResult:
-    """Find failed, CORS-blocked and slow calls."""
-    log = load_har(path)["log"]
+def analyze_har(path: str | Path, redact: bool = False) -> CheckResult:
+    """Find failed, CORS-blocked and slow calls. Set `redact` for anything a model will see."""
+    har = load_har(path)
+    if redact:
+        har = redact_har(har)
+    log = har["log"]
     page_urls = {str(p.get("id", "")): str(p.get("title", "")) for p in log.get("pages") or []}
     calls = [_Call(e, page_urls) for e in log["entries"]]
 

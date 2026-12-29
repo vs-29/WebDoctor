@@ -16,6 +16,7 @@ from rich.markup import escape
 from webdoctor import __version__, checks
 from webdoctor.checks.har import HarError, load_har
 from webdoctor.models import CheckResult
+from webdoctor.redact import redact_har
 from webdoctor.report import print_result
 from webdoctor.target import TargetError
 
@@ -137,3 +138,19 @@ def har(
 ) -> None:
     """Find failed and CORS-blocked calls in a HAR file."""
     _finish([_checked(checks.analyze_har, file)], as_json)
+
+
+@app.command()
+def redact(
+    file: Annotated[Path, typer.Argument(help="The HAR file to clean.")],
+    output: Annotated[Path, typer.Option("--output", "-o", help="Where to write the clean copy.")],
+) -> None:
+    """Write a copy of a HAR file without cookies, tokens, bodies or query values."""
+    if output.exists() and output.samefile(file):
+        _stop("Choose a different output file, so that the original is kept.")
+    try:
+        clean = redact_har(load_har(file))
+        output.write_text(json.dumps(clean, indent=2), encoding="utf-8")
+    except (HarError, OSError) as exc:
+        _stop(str(exc))
+    out.print(f"Wrote {escape(str(output))}. Look through it once before you share it.")

@@ -12,6 +12,7 @@ Find out why a website or API is failing.
 | `webdoctor latency <site>` | Times each phase of a request |
 | `webdoctor check <site>` | Runs every check above |
 | `webdoctor har <file>` | Finds failed and CORS-blocked calls in a HAR file |
+| `webdoctor redact <file> -o <new file>` | Writes a copy of a HAR file without its secrets |
 
 Add `--json` to a check for scripts.
 

@@ -3,6 +3,7 @@ import json
 import pytest
 
 from webdoctor.checks.har import HarError, analyze_har
+from webdoctor.redact import redact_har, redact_url, scrub_text
 
 PAGE = "https://app.test"
 API = "https://api.test/data"
@@ -21,10 +22,10 @@ def entry(url=API, status=200, sent=None, received=None, method="GET", kind="fet
             "response": response, **extra}
 
 
-def analyze(tmp_path, *entries):
+def analyze(tmp_path, *entries, **options):
     file = tmp_path / "x.har"
     file.write_text(json.dumps({"log": {"entries": list(entries)}}))
-    return analyze_har(file).data
+    return analyze_har(file, **options).data
 
 
 TYPE = {"Content-Type": "application/json"}
@@ -41,8 +42,9 @@ TYPE = {"Content-Type": "application/json"}
     ({"Sec-Fetch-Mode": "navigate"}, TYPE, None),
     ({}, {}, None),  # no headers recorded, so nothing is proven
 ])
-def test_cors_rules(tmp_path, sent, received, blocked):
-    found = analyze(tmp_path, entry(sent=sent, received=received))["cors_blocked"]
+@pytest.mark.parametrize("redact", [False, True])
+def test_cors_rules(tmp_path, sent, received, blocked, redact):
+    found = analyze(tmp_path, entry(sent=sent, received=received), redact=redact)["cors_blocked"]
     if blocked:
         assert blocked.lower() in found[0]["cause"].lower()
         assert found[0]["confidence"] == "confirmed"
@@ -110,3 +112,52 @@ def test_bad_files(tmp_path, text):
     file.write_text(text)
     with pytest.raises(HarError):
         analyze_har(file)
+
+
+SECRETS = ["COOKIE1", "COOKIE2", "BEARER1", "QUERY1", "BODY1", "REPLY1", "CUSTOM1", "FIELD1",
+           "USER1", "HASH1", "SOCKET1", "me@mail.test", "TITLE1", "REF1", "NEXT1"]
+
+
+def secret_har():
+    item = entry(
+        url="https://USER1:pw@api.test/u/me@mail.test/data?token=QUERY1#HASH1",
+        status=0, error="failed https://x.test/?k=QUERY1",
+        sent={"Cookie": "s=COOKIE1", "Authorization": "Bearer BEARER1", "X-Api-Key": "CUSTOM1",
+              "Referer": "https://app.test/p?r=REF1"},
+        received={"Set-Cookie": "s=COOKIE2", "Location": "/next?code=NEXT1"},
+        _webSocketMessages=[{"data": "SOCKET1"}], newField="FIELD1",
+    )
+    item["request"] |= {"postData": {"text": "BODY1"},
+                        "cookies": [{"name": "s", "value": "COOKIE1"}],
+                        "queryString": [{"name": "token", "value": "QUERY1"}]}
+    item["response"] |= {"content": {"size": 6, "mimeType": "text/plain", "text": "REPLY1"},
+                         "redirectURL": "https://app.test/next?code=NEXT1"}
+    return {"log": {"pages": [{"id": "p", "title": "Hello TITLE1"}], "entries": [item]}}
+
+
+def test_redact_har_removes_every_secret():
+    clean = json.dumps(redact_har(secret_har()))
+    assert [s for s in SECRETS if s in clean] == []
+    assert "api.test" in clean and "token=REDACTED" in clean  # still useful
+
+
+def test_redacted_har_can_be_analyzed(tmp_path):
+    file = tmp_path / "clean.har"
+    file.write_text(json.dumps(redact_har(secret_har())))
+    assert analyze_har(file).data["requests"] == 1
+
+
+@pytest.mark.parametrize("url, clean", [
+    ("https://a.test/reset/abcDEF1234567890abcdef99", "https://a.test/reset/REDACTED"),
+    ("https://a.test/js/main.8f3ab21cd9e04477.js", "https://a.test/js/main.8f3ab21cd9e04477.js"),
+    ("https://a.test/users/42?x=1&y", "https://a.test/users/42?x=REDACTED&y"),
+    ("data:text/plain,secret", "data:REDACTED"),
+])
+def test_redact_url(url, clean):
+    assert redact_url(url) == clean
+
+
+def test_scrub_text():
+    text = scrub_text(
+        "Bearer abc.def password=hunter2 /cb?code=xyz me@mail.test eyJhbGci.eyJzdWIi.sig")
+    assert not any(s in text for s in ("abc.def", "hunter2", "xyz", "me@mail", "eyJ"))

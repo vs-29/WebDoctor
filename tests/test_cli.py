@@ -23,3 +23,10 @@ def test_check_exit_codes(web):
     assert run(app, ["check", bad]).exit_code == 1
     assert run(app, ["check", "ftp://x"]).exit_code == 2
     assert run(app, ["har", "missing.har"]).exit_code == 2
+
+
+def test_redact_command(tmp_path):
+    clean = tmp_path / "clean.har"
+    assert run(app, ["redact", str(EXAMPLE), "-o", str(clean)]).exit_code == 0
+    assert "FAKE" not in clean.read_text()
+    assert run(app, ["redact", str(clean), "-o", str(clean)]).exit_code == 2
