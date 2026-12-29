@@ -1,0 +1,78 @@
+"""The `webdoctor` command.
+
+Exit codes: 0 when nothing failed (warnings included), 1 when a check failed, 2 for bad input.
+"""
+
+from __future__ import annotations
+
+import json
+from typing import Annotated, NoReturn
+
+import typer
+from rich.console import Console
+from rich.markup import escape
+
+from webdoctor import __version__, checks
+from webdoctor.models import CheckResult
+from webdoctor.report import print_result
+from webdoctor.target import TargetError
+
+app = typer.Typer(
+    help="Find out why a website or API is failing.",
+    no_args_is_help=True,
+    add_completion=False,
+    pretty_exceptions_show_locals=False,
+)
+out = Console(highlight=False, soft_wrap=True)
+err = Console(stderr=True, highlight=False, soft_wrap=True)
+
+
+Site = Annotated[str, typer.Argument(help="A host or address, such as example.com.")]
+Json = Annotated[bool, typer.Option("--json", help="Print JSON for scripts.")]
+Timeout = Annotated[float, typer.Option(help="Seconds to wait for each step.", min=0.1)]
+
+
+def _stop(message: str) -> NoReturn:
+    err.print(f"[red]Error:[/] {escape(message)}")
+    raise typer.Exit(2)
+
+
+def _finish(results: list[CheckResult], as_json: bool) -> NoReturn:
+    if as_json:
+        typer.echo(json.dumps({"checks": [r.to_dict() for r in results]}, indent=2))
+    else:
+        for result in results:
+            print_result(out, result)
+    raise typer.Exit(1 if any(r.status == "fail" for r in results) else 0)
+
+
+def _checked(function, *args, **kwargs) -> CheckResult:
+    try:
+        return function(*args, **kwargs)
+    except TargetError as exc:
+        _stop(str(exc))
+
+
+def _version(show: bool) -> None:
+    if show:
+        typer.echo(f"webdoctor {__version__}")
+        raise typer.Exit()
+
+
+@app.callback()
+def main(
+    version: Annotated[bool, typer.Option(
+        "--version", callback=_version, is_eager=True, help="Show the version.")] = False,
+) -> None:
+    pass
+
+
+@app.command()
+def dns(
+    site: Site,
+    nameserver: Annotated[str | None, typer.Option(help="Ask this DNS server's IP.")] = None,
+    timeout: Timeout = 5.0,
+    as_json: Json = False,
+) -> None:
+    """Look up a host's addresses."""
+    _finish([_checked(checks.check_dns, site, nameserver, timeout)], as_json)

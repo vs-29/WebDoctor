@@ -1,0 +1,40 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "webdoctor"
+version = "0.1.0"
+description = "Diagnose failing websites and APIs from the terminal."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Vaishnavi Pawar" }]
+keywords = ["diagnostics", "dns"]
+dependencies = [
+    "dnspython>=2.7",
+    "rich>=14",
+    "typer>=0.20",
+]
+
+[project.scripts]
+webdoctor = "webdoctor.cli:app"
+
+[project.urls]
+Repository = "https://github.com/vs-29/WebDoctor"
+
+[dependency-groups]
+dev = ["pytest>=9", "ruff>=0.17"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/webdoctor"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
