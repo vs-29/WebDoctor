@@ -96,6 +96,11 @@ def check_dns(
     local = _system_addresses(host) if nameserver is None else []
     if local:
         result.data["system_addresses"] = local
+        if error and error[0] != "nxdomain":  # the lookup failed, so DNS may still have the name
+            result.add("warn", error[0], f"This machine resolves {host} to {', '.join(local)}, "
+                       f"but the DNS lookup failed. {error[1]}", error[2])
+            result.summary = f"DNS lookup failed, but this machine finds {', '.join(local)}"
+            return result
         result.add("info", "local_only",
                    f"{host} is not in DNS, but this machine resolves it to {', '.join(local)} "
                    "(hosts file or local network).")

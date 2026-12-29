@@ -70,6 +70,24 @@ def test_dns_timeout():
     assert codes(result) == ["dns_timeout"]
 
 
+@pytest.mark.parametrize("error, status, code", [
+    (dns_module.dns.exception.Timeout, "warn", "dns_timeout"),
+    (dns_module.dns.resolver.NoNameservers, "warn", "servfail"),
+    (dns_module.dns.resolver.NXDOMAIN, "ok", "local_only"),  # really is only in the hosts file
+])
+def test_dns_error_is_shown_when_the_system_has_an_address(monkeypatch, error, status, code):
+    def fail(*args, **kwargs):
+        raise error
+
+    monkeypatch.setattr(dns_module, "_system_addresses", lambda host: ["10.0.0.5"])
+    monkeypatch.setattr(dns_module.dns.resolver.Resolver, "resolve", fail)
+    result = checks.check_dns("site.test")
+    assert result.status == status
+    assert codes(result) == [code]
+    assert ("is not in DNS" in result.findings[0].message) == (code == "local_only")
+    assert result.data["system_addresses"] == ["10.0.0.5"]
+
+
 def test_dns_skips_ip():
     assert checks.check_dns("https://127.0.0.1").status == "skip"
 
