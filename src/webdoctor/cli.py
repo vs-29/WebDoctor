@@ -6,6 +6,7 @@ Exit codes: 0 when nothing failed (warnings included), 1 when a check failed, 2 
 from __future__ import annotations
 
 import json
+from pathlib import Path
 from typing import Annotated, NoReturn
 
 import typer
@@ -76,3 +77,15 @@ def dns(
 ) -> None:
     """Look up a host's addresses."""
     _finish([_checked(checks.check_dns, site, nameserver, timeout)], as_json)
+
+
+@app.command()
+def tls(
+    site: Site,
+    cafile: Annotated[Path | None, typer.Option(
+        help="Also trust this root certificate (PEM).", exists=True, dir_okay=False)] = None,
+    timeout: Timeout = 10.0,
+    as_json: Json = False,
+) -> None:
+    """Check a certificate chain, its dates and its host name."""
+    _finish([_checked(checks.check_tls, site, timeout, str(cafile) if cafile else None)], as_json)

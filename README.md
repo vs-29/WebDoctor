@@ -7,6 +7,7 @@ Find out why a website or API is failing.
 | Command | What it does |
 |---|---|
 | `webdoctor dns <site>` | Looks up a host's addresses |
+| `webdoctor tls <site>` | Checks the certificate chain, its dates and its host name |
 
 Add `--json` to a check for scripts.
 

@@ -11,8 +11,9 @@ requires-python = ">=3.11"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "Vaishnavi Pawar" }]
-keywords = ["diagnostics", "dns"]
+keywords = ["diagnostics", "dns", "tls"]
 dependencies = [
+    "cryptography>=45",
     "dnspython>=2.7",
     "rich>=14",
     "typer>=0.20",

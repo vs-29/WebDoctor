@@ -20,3 +20,13 @@ def print_result(console: Console, result: CheckResult) -> None:
                       f"{escape(finding.message)}")
         if finding.fix:
             console.print(f"     [dim]fix: {escape(finding.fix)}[/]")
+    for line in _details(result):
+        console.print(f"     [dim]{escape(line)}[/]")
+
+
+def _details(result: CheckResult) -> list[str]:
+    data = result.data
+    if result.check == "tls" and data.get("chain"):
+        return [f"{i}. {c['subject']} (until {c['not_after'][:10]})"
+                for i, c in enumerate(data["chain"], 1)]
+    return []

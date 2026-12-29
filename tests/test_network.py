@@ -70,3 +70,40 @@ def test_dns_timeout():
 
 def test_dns_skips_ip():
     assert checks.check_dns("https://127.0.0.1").status == "skip"
+
+
+# --- TLS ---
+
+def test_tls_good_chain(web, authority):
+    url = web(lambda *a: (200, {}, b""), authority.context())
+    result = checks.check_tls(url, cafile=str(authority.root_file))
+    assert result.status == "ok", result.findings
+    assert [c["subject"] for c in result.data["chain"]] == ["CN=localhost", "CN=Test Intermediate"]
+    assert result.data["chain"][0]["days_left"] == 365
+
+
+@pytest.mark.parametrize("options, code", [
+    ({"end": 5}, "expires_soon"),
+    ({"start": -30, "end": -2}, "expired"),
+    ({"start": 5}, "not_yet_valid"),
+    ({"names": ("other.test",)}, "hostname_mismatch"),
+    ({"chain": False}, "incomplete_chain"),
+    ({"self_signed": True}, "self_signed"),
+])
+def test_tls_problems(web, authority, options, code):
+    url = web(lambda *a: (200, {}, b""), authority.context(**options))
+    result = checks.check_tls(url, cafile=str(authority.root_file))
+    assert codes(result) == [code]
+    assert result.data["chain"], "the bad chain should still be shown"
+
+
+def test_tls_on_plain_http_port(web):
+    url = web(lambda *a: (200, {}, b"")).replace("http:", "https:")
+    assert codes(checks.check_tls(url)) == ["handshake_failed"]
+
+
+def test_tls_connection_refused():
+    with socket.socket() as free:
+        free.bind(("127.0.0.1", 0))
+        port = free.getsockname()[1]
+    assert codes(checks.check_tls(f"127.0.0.1:{port}")) == ["connect_failed"]
