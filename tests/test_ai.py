@@ -8,9 +8,11 @@ from mcp import Client
 from test_har import SECRETS, secret_har
 from typer.testing import CliRunner
 
+from webdoctor import agent
 from webdoctor.cli import app
 from webdoctor.llm import LLMError, open_chat
 from webdoctor.mcp_server import server
+from webdoctor.models import CheckResult
 
 run_cli = CliRunner().invoke
 
@@ -32,6 +34,10 @@ def ollama(web, monkeypatch):
         return seen
 
     return start
+
+
+def tool(name, **args):
+    return {"content": "", "tool_calls": [{"function": {"name": name, "arguments": args}}]}
 
 
 @pytest.fixture
@@ -103,6 +109,56 @@ def test_claude_without_credentials(har_file, monkeypatch, tmp_path):
     monkeypatch.setenv("ANTHROPIC_CONFIG_DIR", str(tmp_path))
     result = run_cli(app, ["har", str(har_file), "--explain"])
     assert "No explanation" in result.stderr and "ANTHROPIC_API_KEY" in result.stderr
+
+
+# --- agent ---
+
+def diagnose(target, **options):
+    steps = []
+    answer = asyncio.run(agent.diagnose(
+        target, "ollama", on_step=lambda name, args: steps.append(name), **options))
+    return answer, steps
+
+
+def test_agent_runs_the_tools_it_chooses(ollama, web):
+    site = web(lambda *a: (503, {}, b""))
+    seen = ollama(tool("check_redirects", url=site), {"content": "The server is down."})
+    answer, steps = diagnose(site, problem="token=SECRET9 fails")
+    assert (answer, steps) == ("The server is down.", ["check_redirects"])
+    assert "server_error" in seen[1]["messages"][-1]["content"]
+    assert "SECRET9" not in json.dumps(seen)
+    assert "analyze_har" not in json.dumps(seen[0]["tools"])  # no HAR was given
+
+
+def test_agent_cannot_contact_other_hosts(ollama):
+    seen = ollama(tool("check_redirects", url="http://evil.test/?q=data"), {"content": "done"})
+    answer, steps = diagnose("site.test")
+    assert steps == []
+    assert "Not allowed" in seen[1]["messages"][-1]["content"]
+
+
+def test_agent_reads_only_the_given_har(ollama, har_file):
+    seen = ollama(tool("analyze_har", path="/etc/passwd"), {"content": "done"})
+    _, steps = diagnose("site.test", har=str(har_file))
+    assert steps == ["analyze_har"]
+    assert "secret.har" in seen[1]["messages"][-1]["content"]
+
+
+def test_agent_stops_after_the_limit(ollama, monkeypatch):
+    monkeypatch.setattr(agent, "MAX_ROUNDS", 2)
+    seen = ollama(tool("check_dns", host="127.0.0.1"), tool("check_dns", host="127.0.0.1"),
+                  {"content": "Not enough evidence."})
+    answer, steps = diagnose("127.0.0.1")
+    assert answer == "Not enough evidence." and len(steps) == 2
+    assert "tools" not in seen[-1]
+
+
+def test_guard_learns_redirect_hosts():
+    guard = agent.HostGuard("site.test")
+    assert guard.permits("www.site.test") and not guard.permits("login.test")
+    result = CheckResult("redirects", "x", data={"hops": [{"url": "https://login.test/a"}]})
+    guard.learn(result.to_dict())
+    assert guard.permits("https://login.test/b")
 
 
 # --- Claude's request format ---

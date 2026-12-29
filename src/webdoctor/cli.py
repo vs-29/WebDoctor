@@ -5,6 +5,7 @@ Exit codes: 0 when nothing failed (warnings included), 1 when a check failed, 2 
 
 from __future__ import annotations
 
+import asyncio
 import json
 from enum import StrEnum
 from pathlib import Path
@@ -203,6 +204,31 @@ def redact(
     except (HarError, OSError) as exc:
         _stop(str(exc))
     out.print(f"Wrote {escape(str(output))}. Look through it once before you share it.")
+
+
+@app.command()
+def diagnose(
+    site: Site,
+    problem: Annotated[str | None, typer.Option(help="What you see going wrong.")] = None,
+    har: Annotated[Path | None, typer.Option(help="A HAR file the agent may read.")] = None,
+    provider: ProviderOption = Provider.claude,
+    model: Model = None,
+) -> None:
+    """Let an AI agent choose the checks and find the cause."""
+    from webdoctor import agent
+
+    def step(name: str, args: dict) -> None:
+        shown = ", ".join(str(v) for v in args.values())
+        err.print(f"[dim]> {escape(name)}({escape(shown)})[/]")
+
+    try:
+        if har:
+            load_har(har)
+        answer = asyncio.run(agent.diagnose(
+            site, provider, model, str(har) if har else None, problem, _announce, step))
+    except (TargetError, HarError, LLMError) as exc:
+        _stop(str(exc))
+    out.print(Markdown(answer))
 
 
 @app.command()
