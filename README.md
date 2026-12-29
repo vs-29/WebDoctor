@@ -30,6 +30,13 @@ webdoctor --help
 pytest
 ```
 
+Or with Docker:
+
+```bash
+docker build -t webdoctor .
+docker run --rm webdoctor check example.com
+```
+
 ## License
 
 [MIT](LICENSE)
