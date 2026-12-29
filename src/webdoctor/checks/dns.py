@@ -40,6 +40,10 @@ def check_dns(
         resolver.nameservers = [nameserver]
         resolver.port = port
     resolver.lifetime = timeout
+    # Windows can list servers from networks that are no longer connected, and those never answer.
+    # Share the time, so that every server gets a turn.
+    nameservers = [str(n) for n in resolver.nameservers]
+    resolver.timeout = min(resolver.timeout, timeout / max(1, len(nameservers)))
 
     records: dict[str, list[str]] = {}
     cname_chain: list[str] = []
@@ -50,6 +54,8 @@ def check_dns(
         try:
             answer = resolver.resolve(host, rtype, search=False)
             records[rtype] = [r.to_text() for r in answer]
+            # Ask the server that answered first next time.
+            resolver.nameservers = sorted(nameservers, key=lambda n: n != answer.nameserver)
             ttl = answer.rrset.ttl if ttl is None else min(ttl, answer.rrset.ttl)
             cname_chain = [
                 rr.target.to_text(omit_final_dot=True)
@@ -79,7 +85,7 @@ def check_dns(
         "aaaa": records.get("AAAA", []),
         "cname_chain": cname_chain,
         "ttl": ttl,
-        "nameservers": [str(n) for n in resolver.nameservers],
+        "nameservers": nameservers,
     }
 
     if addresses:

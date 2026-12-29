@@ -70,6 +70,31 @@ def test_dns_timeout():
     assert codes(result) == ["dns_timeout"]
 
 
+def test_dns_reaches_a_working_server_after_silent_ones(dns_server, monkeypatch):
+    zone = {("site.test", "A"): [("site.test.", 60, "A", "8.8.8.8")],
+            ("site.test", "AAAA"): [("site.test.", 60, "AAAA", "2001:4860:4860::8888")]}
+    silent_ips = ["127.0.0.2", "127.0.0.3", "127.0.0.4"]
+    silent = [socket.socket(socket.AF_INET, socket.SOCK_DGRAM) for _ in silent_ips]
+    with dns_server(zone) as port, silent[0], silent[1], silent[2]:
+        for sock, ip in zip(silent, silent_ips, strict=True):
+            sock.bind((ip, port))
+            sock.setblocking(False)
+
+        def configure(resolver, *args):
+            resolver.nameservers = [*silent_ips, "127.0.0.1"]
+            resolver.port = port
+
+        monkeypatch.setattr(dns_module.dns.resolver.Resolver, "read_resolv_conf", configure)
+        monkeypatch.setattr(dns_module.dns.resolver.Resolver, "read_registry", configure)
+        result = checks.check_dns("site.test", timeout=2)
+        assert result.status == "ok"
+        assert result.data["a"] == ["8.8.8.8"]
+        assert result.data["aaaa"] == ["2001:4860:4860::8888"]
+        silent[0].recvfrom(512)  # asked for A, but not again for AAAA
+        with pytest.raises(BlockingIOError):
+            silent[0].recvfrom(512)
+
+
 @pytest.mark.parametrize("error, status, code", [
     (dns_module.dns.exception.Timeout, "warn", "dns_timeout"),
     (dns_module.dns.resolver.NoNameservers, "warn", "servfail"),
@@ -206,6 +231,7 @@ def test_run_all_stops_after_dns_failure(monkeypatch):
 
     class Resolver:
         nameservers = ["127.0.0.1"]
+        timeout = 2.0
 
         def __init__(self, configure=True):
             pass
