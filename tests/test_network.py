@@ -1,9 +1,11 @@
 import socket
+import time
 
 import dns.rcode
 import pytest
 
 from webdoctor import checks
+from webdoctor.checks import dns as dns_module
 from webdoctor.target import TargetError, parse_target
 
 
@@ -150,3 +152,55 @@ def test_redirect_hops_are_listed(web):
 def test_redirect_to_untrusted_certificate(web, authority):
     result = checks.check_redirects(web(lambda *a: (200, {}, b""), authority.context()))
     assert codes(result) == ["tls_error"]
+
+
+# --- latency ---
+
+def test_latency_blames_the_slow_server(web):
+    def slow(*args):
+        time.sleep(0.9)
+        return 200, {}, b"hello"
+
+    result = checks.check_latency(web(slow), samples=1)
+    assert codes(result) == ["slow_ttfb"]
+    assert result.data["slowest_phase"] == "wait"
+    assert result.data["samples"][0]["bytes"] == 5
+
+
+def test_latency_measures_tls_even_with_a_bad_certificate(web, authority):
+    result = checks.check_latency(
+        web(lambda *a: (200, {}, b""), authority.context(self_signed=True)), samples=2)
+    assert result.status == "ok"
+    assert result.data["median_ms"]["tls"] > 0
+
+
+def test_latency_no_server():
+    with socket.socket() as free:
+        free.bind(("127.0.0.1", 0))
+        port = free.getsockname()[1]
+    assert codes(checks.check_latency(f"http://127.0.0.1:{port}")) == ["no_response"]
+
+
+# --- all together ---
+
+def test_run_all_stops_after_dns_failure(monkeypatch):
+    monkeypatch.setattr(dns_module, "_system_addresses", lambda host: [])
+
+    class Resolver:
+        nameservers = ["127.0.0.1"]
+
+        def __init__(self, configure=True):
+            pass
+
+        def resolve(self, *args, **kwargs):
+            raise dns_module.dns.resolver.NXDOMAIN
+
+    monkeypatch.setattr(dns_module.dns.resolver, "Resolver", Resolver)
+    results = checks.run_all("nope.test")
+    assert [r.status for r in results] == ["fail", "skip", "skip", "skip"]
+
+
+def test_run_all_on_a_local_site(web):
+    results = checks.run_all(web(redirect_site).replace("localhost", "127.0.0.1") + "/a")
+    assert [r.status for r in results] == ["skip", "skip", "ok", "ok"]
+    assert results[3].target.endswith("/end")

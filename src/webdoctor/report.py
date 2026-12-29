@@ -28,6 +28,9 @@ def _details(result: CheckResult) -> list[str]:
     data = result.data
     if result.check == "redirects" and len(data.get("hops", [])) > 1:
         return [f"{h['status']} {h['url']} ({h['ms']:.0f} ms)" for h in data["hops"]]
+    if result.check == "latency" and "median_ms" in data:
+        phases = ("dns", "connect", "tls", "wait", "download")
+        return ["  ".join(f"{p} {data['median_ms'][p]:.0f} ms" for p in phases)]
     if result.check == "tls" and data.get("chain"):
         return [f"{i}. {c['subject']} (until {c['not_after'][:10]})"
                 for i, c in enumerate(data["chain"], 1)]

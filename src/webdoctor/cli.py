@@ -69,6 +69,22 @@ def main(
 
 
 @app.command()
+def check(
+    site: Site,
+    timeout: Timeout = 10.0,
+    as_json: Json = False,
+) -> None:
+    """Run every check on a site: DNS, TLS, redirects and latency."""
+    try:
+        with err.status("Checking...") as status:
+            results = checks.run_all(
+                site, timeout, on_start=lambda name: status.update(f"Checking {name}..."))
+    except TargetError as exc:
+        _stop(str(exc))
+    _finish(results, as_json)
+
+
+@app.command()
 def dns(
     site: Site,
     nameserver: Annotated[str | None, typer.Option(help="Ask this DNS server's IP.")] = None,
@@ -95,3 +111,14 @@ def tls(
 def redirects(site: Site, timeout: Timeout = 10.0, as_json: Json = False) -> None:
     """Follow redirects one hop at a time."""
     _finish([_checked(checks.check_redirects, site, timeout)], as_json)
+
+
+@app.command()
+def latency(
+    site: Site,
+    samples: Annotated[int, typer.Option(help="How many requests to time.", min=1, max=20)] = 3,
+    timeout: Timeout = 10.0,
+    as_json: Json = False,
+) -> None:
+    """Time each phase of a request."""
+    _finish([_checked(checks.check_latency, site, samples, timeout)], as_json)

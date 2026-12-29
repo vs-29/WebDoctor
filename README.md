@@ -9,6 +9,8 @@ Find out why a website or API is failing.
 | `webdoctor dns <site>` | Looks up a host's addresses |
 | `webdoctor tls <site>` | Checks the certificate chain, its dates and its host name |
 | `webdoctor redirects <site>` | Follows redirects one hop at a time |
+| `webdoctor latency <site>` | Times each phase of a request |
+| `webdoctor check <site>` | Runs every check above |
 
 Add `--json` to a check for scripts.
 
