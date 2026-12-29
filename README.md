@@ -125,6 +125,10 @@ Use `--model` to choose another model. The agent needs one that supports tools.
 Each check is written once and returns the same result format. The command line and the MCP server
 share the checks, and the agent uses the MCP server's tools, so it sees what any other AI app sees.
 
+
+<img width="1802" height="593" alt="Screenshot 2026-12-29 150934" src="https://github.com/user-attachments/assets/d9f152c7-7089-4641-a17a-2c0e016a5c1c" />
+<img width="1040" height="1192" alt="Screenshot 2026-12-29 150145" src="https://github.com/user-attachments/assets/fe03c408-31dd-4ec6-af55-db2ea1f0bb47" />
+
 ## Limits
 
 - `likely` CORS results are not proof. The browser console has the final word.
