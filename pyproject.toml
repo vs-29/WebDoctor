@@ -13,6 +13,7 @@ license-files = ["LICENSE"]
 authors = [{ name = "Vaishnavi Pawar" }]
 keywords = ["diagnostics", "dns", "tls", "har", "cors", "mcp"]
 dependencies = [
+    "anthropic>=2.25,<3",
     "cryptography>=45",
     "dnspython>=2.7",
     "httpx>=0.28,<1",

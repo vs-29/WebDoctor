@@ -6,15 +6,19 @@ Exit codes: 0 when nothing failed (warnings included), 1 when a check failed, 2 
 from __future__ import annotations
 
 import json
+from enum import StrEnum
 from pathlib import Path
 from typing import Annotated, NoReturn
 
 import typer
 from rich.console import Console
+from rich.markdown import Markdown
 from rich.markup import escape
 
 from webdoctor import __version__, checks
 from webdoctor.checks.har import HarError, load_har
+from webdoctor.explain import explain, start_explainer
+from webdoctor.llm import Chat, LLMError
 from webdoctor.models import CheckResult
 from webdoctor.redact import redact_har
 from webdoctor.report import print_result
@@ -30,9 +34,20 @@ out = Console(highlight=False, soft_wrap=True)
 err = Console(stderr=True, highlight=False, soft_wrap=True)
 
 
+class Provider(StrEnum):
+    claude = "claude"
+    ollama = "ollama"
+
+
 Site = Annotated[str, typer.Argument(help="A host or address, such as example.com.")]
 Json = Annotated[bool, typer.Option("--json", help="Print JSON for scripts.")]
 Timeout = Annotated[float, typer.Option(help="Seconds to wait for each step.", min=0.1)]
+Explain = Annotated[bool, typer.Option("--explain", help="Ask an AI model for cause and fix.")]
+ProviderOption = Annotated[Provider, typer.Option(
+    envvar="WEBDOCTOR_PROVIDER",
+    help="claude sends redacted results to the cloud, ollama stays on your machine.")]
+Model = Annotated[str | None, typer.Option(
+    envvar="WEBDOCTOR_MODEL", help="Model name, if not the default.")]
 
 
 def _stop(message: str) -> NoReturn:
@@ -40,12 +55,39 @@ def _stop(message: str) -> NoReturn:
     raise typer.Exit(2)
 
 
-def _finish(results: list[CheckResult], as_json: bool) -> NoReturn:
-    if as_json:
-        typer.echo(json.dumps({"checks": [r.to_dict() for r in results]}, indent=2))
-    else:
+def _announce(chat: Chat) -> None:
+    err.print(f"[dim]Sending redacted results to {escape(chat.label)}[/]")
+
+
+def _finish(
+    results: list[CheckResult],
+    as_json: bool,
+    explain_with: tuple[Provider, str | None] | None = None,
+    har: Path | None = None,
+) -> NoReturn:
+    explanation = None
+    if not as_json:
         for result in results:
             print_result(out, result)
+    if explain_with:
+        try:
+            chat = start_explainer(*explain_with)
+            _announce(chat)
+            # The model gets a HAR result built from the redacted file, not the one on screen.
+            safe = [checks.analyze_har(har, redact=True) if r.check == "har" and har else r
+                    for r in results]
+            explanation = explain(chat, safe)
+        except LLMError as exc:
+            # The checks are still valid without the explanation.
+            err.print(f"[yellow]No explanation:[/] {escape(str(exc))}")
+    if as_json:
+        body = {"checks": [r.to_dict() for r in results]}
+        if explanation:
+            body["explanation"] = explanation
+        typer.echo(json.dumps(body, indent=2))
+    elif explanation:
+        out.print()
+        out.print(Markdown(explanation))
     raise typer.Exit(1 if any(r.status == "fail" for r in results) else 0)
 
 
@@ -74,6 +116,9 @@ def main(
 def check(
     site: Site,
     har: Annotated[Path | None, typer.Option(help="Also analyze this HAR file.")] = None,
+    explain: Explain = False,
+    provider: ProviderOption = Provider.claude,
+    model: Model = None,
     timeout: Timeout = 10.0,
     as_json: Json = False,
 ) -> None:
@@ -88,7 +133,7 @@ def check(
             results.append(checks.analyze_har(har))
     except (TargetError, HarError) as exc:
         _stop(str(exc))
-    _finish(results, as_json)
+    _finish(results, as_json, (provider, model) if explain else None, har=har)
 
 
 @app.command()
@@ -134,10 +179,14 @@ def latency(
 @app.command()
 def har(
     file: Annotated[Path, typer.Argument(help="A HAR file saved from browser dev tools.")],
+    explain: Explain = False,
+    provider: ProviderOption = Provider.claude,
+    model: Model = None,
     as_json: Json = False,
 ) -> None:
     """Find failed and CORS-blocked calls in a HAR file."""
-    _finish([_checked(checks.analyze_har, file)], as_json)
+    result = _checked(checks.analyze_har, file)
+    _finish([result], as_json, (provider, model) if explain else None, har=file)
 
 
 @app.command()

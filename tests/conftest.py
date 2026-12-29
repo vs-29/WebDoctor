@@ -20,10 +20,13 @@ from cryptography.x509.oid import NameOID
 
 
 @pytest.fixture(autouse=True)
-def no_proxy(monkeypatch):
+def no_proxy_or_keys(monkeypatch):
     for name in ("HTTPS_PROXY", "HTTP_PROXY", "ALL_PROXY"):
         monkeypatch.delenv(name, raising=False)
         monkeypatch.delenv(name.lower(), raising=False)
+    for name in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL",
+                 "OLLAMA_HOST", "WEBDOCTOR_PROVIDER", "WEBDOCTOR_MODEL"):
+        monkeypatch.delenv(name, raising=False)
 
 
 @pytest.fixture
