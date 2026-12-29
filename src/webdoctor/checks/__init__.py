@@ -5,13 +5,14 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from webdoctor.checks.dns import check_dns
+from webdoctor.checks.har import analyze_har
 from webdoctor.checks.latency import check_latency
 from webdoctor.checks.redirects import check_redirects
 from webdoctor.checks.tls import check_tls
 from webdoctor.models import CheckResult, skipped
 from webdoctor.target import parse_target, proxy_configured
 
-__all__ = ["check_dns", "check_latency", "check_redirects", "check_tls", "run_all"]
+__all__ = ["analyze_har", "check_dns", "check_latency", "check_redirects", "check_tls", "run_all"]
 
 
 def run_all(

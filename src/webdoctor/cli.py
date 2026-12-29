@@ -14,6 +14,7 @@ from rich.console import Console
 from rich.markup import escape
 
 from webdoctor import __version__, checks
+from webdoctor.checks.har import HarError, load_har
 from webdoctor.models import CheckResult
 from webdoctor.report import print_result
 from webdoctor.target import TargetError
@@ -50,7 +51,7 @@ def _finish(results: list[CheckResult], as_json: bool) -> NoReturn:
 def _checked(function, *args, **kwargs) -> CheckResult:
     try:
         return function(*args, **kwargs)
-    except TargetError as exc:
+    except (TargetError, HarError) as exc:
         _stop(str(exc))
 
 
@@ -71,15 +72,20 @@ def main(
 @app.command()
 def check(
     site: Site,
+    har: Annotated[Path | None, typer.Option(help="Also analyze this HAR file.")] = None,
     timeout: Timeout = 10.0,
     as_json: Json = False,
 ) -> None:
     """Run every check on a site: DNS, TLS, redirects and latency."""
     try:
+        if har:
+            load_har(har)  # fail on a bad file before the slow network checks
         with err.status("Checking...") as status:
             results = checks.run_all(
                 site, timeout, on_start=lambda name: status.update(f"Checking {name}..."))
-    except TargetError as exc:
+        if har:
+            results.append(checks.analyze_har(har))
+    except (TargetError, HarError) as exc:
         _stop(str(exc))
     _finish(results, as_json)
 
@@ -122,3 +128,12 @@ def latency(
 ) -> None:
     """Time each phase of a request."""
     _finish([_checked(checks.check_latency, site, samples, timeout)], as_json)
+
+
+@app.command()
+def har(
+    file: Annotated[Path, typer.Argument(help="A HAR file saved from browser dev tools.")],
+    as_json: Json = False,
+) -> None:
+    """Find failed and CORS-blocked calls in a HAR file."""
+    _finish([_checked(checks.analyze_har, file)], as_json)

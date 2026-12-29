@@ -7,3 +7,6 @@ build/
 .pytest_cache/
 .ruff_cache/
 .env
+# HAR files can hold cookies and login tokens. Only made-up samples belong in git.
+*.har
+!examples/*.har

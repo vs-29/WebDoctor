@@ -34,4 +34,11 @@ def _details(result: CheckResult) -> list[str]:
     if result.check == "tls" and data.get("chain"):
         return [f"{i}. {c['subject']} (until {c['not_after'][:10]})"
                 for i, c in enumerate(data["chain"], 1)]
+    if result.check == "har":
+        lines = [f"[CORS, {c['confidence']}] {c['method']} {c['url']}: {c['cause']}"
+                 for c in data["cors_blocked"][:10]]
+        lines += [f"[{f['status'] if f['status'] > 0 else 'no response'}] {f['method']} "
+                  f"{f['url']}: {f['reason']}" for f in data["failed"][:10]]
+        hidden = sum(max(0, data["counts"][k] - 10) for k in ("cors_blocked", "failed"))
+        return lines + ([f"...and {hidden} more. Use --json to see them."] if hidden else [])
     return []
