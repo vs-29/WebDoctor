@@ -89,3 +89,9 @@ def tls(
 ) -> None:
     """Check a certificate chain, its dates and its host name."""
     _finish([_checked(checks.check_tls, site, timeout, str(cafile) if cafile else None)], as_json)
+
+
+@app.command()
+def redirects(site: Site, timeout: Timeout = 10.0, as_json: Json = False) -> None:
+    """Follow redirects one hop at a time."""
+    _finish([_checked(checks.check_redirects, site, timeout)], as_json)

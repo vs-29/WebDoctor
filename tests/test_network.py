@@ -107,3 +107,46 @@ def test_tls_connection_refused():
         free.bind(("127.0.0.1", 0))
         port = free.getsockname()[1]
     assert codes(checks.check_tls(f"127.0.0.1:{port}")) == ["connect_failed"]
+
+
+# --- redirects ---
+
+def redirect_site(path, headers, body):
+    table = {"/a": "/b", "/b": "/end", "/loop1": "/loop2", "/loop2": "/loop1",
+             "/bad": "ftp://x.test/"}
+    if path in table:
+        return 302, {"Location": table[path]}, b""
+    if path.startswith("/grow"):
+        return 302, {"Location": path + "x"}, b""
+    if path == "/cookie":
+        if "seen=1" in headers.get("Cookie", ""):
+            return 200, {}, b"ok"
+        return 302, {"Location": "/cookie", "Set-Cookie": "seen=1"}, b""
+    if path == "/end":
+        return 200, {}, b"ok"
+    return (500 if path == "/500" else 404), {}, b""
+
+
+@pytest.mark.parametrize("path, status, expected", [
+    ("/a", "ok", []),
+    ("/loop1", "fail", ["redirect_loop"]),
+    ("/growx", "fail", ["long_chain", "too_many_redirects"]),
+    ("/bad", "fail", ["bad_location"]),
+    ("/cookie", "ok", []),
+    ("/500", "fail", ["server_error"]),
+    ("/404", "warn", ["client_error"]),
+])
+def test_redirects(web, path, status, expected):
+    result = checks.check_redirects(web(redirect_site) + path)
+    assert result.status == status
+    assert sorted(codes(result)) == expected
+
+
+def test_redirect_hops_are_listed(web):
+    result = checks.check_redirects(web(redirect_site) + "/a")
+    assert [h["status"] for h in result.data["hops"]] == [302, 302, 200]
+
+
+def test_redirect_to_untrusted_certificate(web, authority):
+    result = checks.check_redirects(web(lambda *a: (200, {}, b""), authority.context()))
+    assert codes(result) == ["tls_error"]
